@@ -27,6 +27,11 @@ jobs:
           node-version: 20
           cache: npm
 
+      - name: Block malicious packages (safe-chain)
+        uses: dodopayments/safe-chain-action@40f16a735d6ecc13992f0d2fde6e56a4da5e54e8 # v1.0.0
+        with:
+          enabled: ${{ vars.SAFE_CHAIN_ENABLED != 'false' }}
+
       - name: Install dependencies
         run: npm ci
 
