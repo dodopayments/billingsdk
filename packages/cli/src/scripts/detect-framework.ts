@@ -2,16 +2,11 @@ import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { findUpSync } from "find-up"; // find a file path by walking up parent directories
 
-export const detectFramework = ():
-  | "nextjs"
-  | "express"
-  | "react"
-  | "hono"
-  | "fastify"
-  | "nestjs"
-  | null => {
+export const detectFramework = (
+  cwd?: string,
+): "nextjs" | "express" | "react" | "hono" | "fastify" | "nestjs" | null => {
   try {
-    const pkgPath = findUpSync("package.json");
+    const pkgPath = findUpSync("package.json", cwd ? { cwd } : undefined);
     if (!pkgPath) return null;
     const rootDir = path.dirname(pkgPath);
     const pkg = JSON.parse(readFileSync(pkgPath, "utf-8"));
@@ -38,11 +33,7 @@ export const detectFramework = ():
       return "nextjs";
     }
 
-    //  express detection
-    if (deps.express) {
-      return "express";
-    }
-    //  nestjs detection
+    //  nestjs detection (must precede express because NestJS apps often depend on express)
     if (
       deps["@nestjs/core"] ||
       deps["@nestjs/common"] ||
@@ -55,6 +46,11 @@ export const detectFramework = ():
           pkg.scripts.dev?.includes("nest")))
     ) {
       return "nestjs";
+    }
+
+    //  express detection
+    if (deps.express) {
+      return "express";
     }
     //  reactjs detection
     if (deps.react) {

@@ -1,13 +1,6 @@
 import { Command } from "commander";
-import {
-  cancel,
-  intro,
-  isCancel,
-  outro,
-  select,
-  spinner,
-} from "@clack/prompts";
-import { addFiles } from "../scripts/add-files.js";
+import { cancel, intro, isCancel, outro, select } from "@clack/prompts";
+import { addFiles, SetupCancelledError } from "../scripts/add-files.js";
 import { detectFramework } from "../scripts/detect-framework.js";
 import {
   SupportedFramework,
@@ -44,15 +37,17 @@ const getProviderLabel = (provider: SupportedProvider) => {
   return providerNames[provider];
 };
 
+const VALID_PACKAGE_MANAGERS = ["npm", "pnpm", "yarn", "bun"] as const;
+type PackageManager = (typeof VALID_PACKAGE_MANAGERS)[number];
+
 // Helper function to normalize package manager
 const normalizePackageManager = (
   pm: string | undefined,
-): "npm" | "pnpm" | "yarn" | "bun" | undefined => {
+): PackageManager | undefined => {
   if (!pm) return undefined;
-  const validManagers = ["npm", "pnpm", "yarn", "bun"] as const;
   const normalized = pm.trim().toLowerCase();
-  return validManagers.includes(normalized as any)
-    ? (normalized as "npm" | "pnpm" | "yarn" | "bun")
+  return VALID_PACKAGE_MANAGERS.includes(normalized as PackageManager)
+    ? (normalized as PackageManager)
     : undefined;
 };
 
@@ -74,7 +69,10 @@ export const initCommand = new Command()
     try {
       intro("Welcome to Billing SDK Setup!");
 
-      const detectedFramework = detectFramework();
+      const detectedFramework = detectFramework(opts?.cwd);
+      if (opts?.verbose && detectedFramework) {
+        console.log(`Detected framework: ${detectedFramework}`);
+      }
 
       let frameworkValue: SupportedFramework | null = null;
       let providerValue: SupportedProvider | null = null;
@@ -82,6 +80,7 @@ export const initCommand = new Command()
       // Normalize flag values to lowercase and trim whitespace for case-insensitive comparison
       const flagFrameworkRaw = opts?.framework as string | undefined;
       const flagProviderRaw = opts?.provider as string | undefined;
+      const flagPackageManagerRaw = opts?.packageManager as string | undefined;
 
       const flagFramework = flagFrameworkRaw
         ? flagFrameworkRaw.trim().toLowerCase()
@@ -97,9 +96,13 @@ export const initCommand = new Command()
         const matchedFramework = supportedFrameworks.find(
           (fw: SupportedFramework) => fw.toLowerCase() === flagFramework,
         );
-        if (matchedFramework) {
-          frameworkValue = matchedFramework;
+        if (!matchedFramework) {
+          cancel(
+            `Unsupported framework "${flagFrameworkRaw}". Supported: ${supportedFrameworks.join(", ")}`,
+          );
+          process.exit(1);
         }
+        frameworkValue = matchedFramework;
       }
 
       // Case-insensitive provider validation
@@ -107,9 +110,23 @@ export const initCommand = new Command()
         const matchedProvider = supportedProviders.find(
           (p: SupportedProvider) => p.toLowerCase() === flagProvider,
         );
-        if (matchedProvider) {
-          providerValue = matchedProvider;
+        if (!matchedProvider) {
+          cancel(
+            `Unsupported provider "${flagProviderRaw}". Supported: ${supportedProviders.join(", ")}`,
+          );
+          process.exit(1);
         }
+        providerValue = matchedProvider;
+      }
+
+      const normalizedPackageManager = normalizePackageManager(
+        flagPackageManagerRaw,
+      );
+      if (flagPackageManagerRaw && !normalizedPackageManager) {
+        cancel(
+          `Unsupported package manager "${flagPackageManagerRaw}". Supported: ${VALID_PACKAGE_MANAGERS.join(", ")}`,
+        );
+        process.exit(1);
       }
 
       if (nonInteractive) {
@@ -133,7 +150,7 @@ export const initCommand = new Command()
               value: fw,
               label: getFrameworkLabel(fw, detectedFramework === fw),
             })),
-            initialValue: frameworkValue ?? detectedFramework ?? undefined,
+            initialValue: detectedFramework ?? undefined,
           });
           if (isCancel(framework)) {
             cancel("Setup cancelled.");
@@ -156,9 +173,7 @@ export const initCommand = new Command()
               value: p,
               label: getProviderLabel(p),
             })),
-            initialValue: providerIsAllowed
-              ? (providerValue as SupportedProvider)
-              : undefined,
+            initialValue: undefined,
           });
           if (isCancel(providerChoice)) {
             cancel("Setup cancelled.");
@@ -173,38 +188,30 @@ export const initCommand = new Command()
         process.exit(0);
       }
 
-      const s = spinner();
-      s.start("Setting up your billing project...");
       try {
-        const normalizedPackageManager = normalizePackageManager(
-          opts?.packageManager,
-        );
         await addFiles(frameworkValue, providerValue, {
           registryBase: opts?.registryBase,
           cwd: opts?.cwd,
-          // Respect Commander negated boolean and our alias, prefer opts.install when present
-          installDeps:
-            typeof opts?.install === "boolean"
-              ? opts.install !== false
-              : opts?.noInstall
-                ? false
-                : true,
+          installDeps: opts?.install !== false,
           nonInteractive,
           forceOverwrite: Boolean(opts?.force),
           dryRun: Boolean(opts?.dryRun),
           verbose: Boolean(opts?.verbose),
           packageManager: normalizedPackageManager,
-          onConflict: nonInteractive
-            ? opts?.force
-              ? "overwrite"
-              : "error"
-            : "prompt",
+          onConflict: opts?.force
+            ? "overwrite"
+            : nonInteractive
+              ? "error"
+              : "prompt",
         });
-        s.stop("Setup completed successfully!");
       } catch (error) {
-        s.stop("Setup failed!");
+        if (error instanceof SetupCancelledError) {
+          cancel("Setup cancelled.");
+          process.exit(0);
+        }
+        cancel("Setup failed!");
         console.error("\nError details:");
-        console.error(error);
+        console.error(error instanceof Error ? error.message : error);
         process.exit(1);
       }
 

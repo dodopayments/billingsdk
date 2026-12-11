@@ -11,10 +11,11 @@ export interface BackendComponent {
     type: "template" | "config" | "types";
   }>;
   dependencies?: string[];
+  devDependencies?: string[];
 }
 
 export interface Registry {
-  $schema: string;
+  $schema?: string;
   components: BackendComponent[];
 }
 
@@ -28,4 +29,5 @@ export interface Result {
     type: "template" | "config" | "types";
   }>;
   dependencies?: string[];
+  devDependencies?: string[];
 }
