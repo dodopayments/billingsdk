@@ -7,10 +7,20 @@ import type {
   SupportedProvider,
 } from "../config/matrix.js";
 import { transportNameFor } from "../config/matrix.js";
-import { confirm, spinner, isCancel } from "@clack/prompts";
+import { confirm, isCancel, log, spinner } from "@clack/prompts";
 import { spawnSync } from "child_process";
 
+export class SetupCancelledError extends Error {
+  constructor(message = "Setup cancelled by user") {
+    super(message);
+    this.name = "SetupCancelledError";
+  }
+}
+
 type PackageManager = "npm" | "pnpm" | "yarn" | "bun";
+
+const PACKAGE_SPEC_RE =
+  /^(@[a-z0-9-~][a-z0-9-._~]*\/)?[a-z0-9-~][a-z0-9-._~]*(@[a-z0-9-._~^]+)?$/i;
 
 type AddFilesOptions = {
   registryBase?: string;
@@ -24,18 +34,70 @@ type AddFilesOptions = {
   onConflict?: "prompt" | "overwrite" | "error";
 };
 
-function resolvePackageManagerRunner(override?: PackageManager): string {
-  if (override) {
-    if (override === "bun") return "bun add";
-    if (override === "pnpm") return "pnpm add";
-    if (override === "yarn") return "yarn add";
-    return "npm install";
+function resolvePackageManagerRunner(override?: PackageManager): {
+  cmd: string;
+  args: string[];
+} {
+  const pm =
+    override ??
+    (() => {
+      const ua = process.env.npm_config_user_agent || "";
+      if (ua.startsWith("bun")) return "bun";
+      if (ua.startsWith("pnpm")) return "pnpm";
+      if (ua.startsWith("yarn")) return "yarn";
+      return "npm";
+    })();
+
+  if (pm === "bun") return { cmd: "bun", args: ["add"] };
+  if (pm === "pnpm") return { cmd: "pnpm", args: ["add"] };
+  if (pm === "yarn") return { cmd: "yarn", args: ["add"] };
+  return { cmd: "npm", args: ["install"] };
+}
+
+function validateDependencies(deps: unknown, label: string): string[] {
+  if (!Array.isArray(deps)) {
+    throw new Error(`Invalid transport format: ${label} must be an array`);
   }
-  const ua = process.env.npm_config_user_agent || "";
-  if (ua.startsWith("bun")) return "bun add";
-  if (ua.startsWith("pnpm")) return "pnpm add";
-  if (ua.startsWith("yarn")) return "yarn add";
-  return "npm install";
+  const validated: string[] = [];
+  for (const dep of deps) {
+    if (typeof dep !== "string" || !PACKAGE_SPEC_RE.test(dep)) {
+      throw new Error(
+        `Refusing to install invalid package specifier: '${String(dep)}'`,
+      );
+    }
+    validated.push(dep);
+  }
+  return validated;
+}
+
+function installPackages(
+  deps: string[],
+  dev: boolean,
+  cwd: string,
+  options: AddFilesOptions,
+) {
+  if (!deps.length) return;
+  const label = dev ? "devDependencies" : "dependencies";
+  if (options.dryRun) {
+    console.log(`[dry-run] install${dev ? " -D" : ""} ${deps.join(" ")}`);
+    return;
+  }
+  const { cmd, args: baseArgs } = resolvePackageManagerRunner(
+    options.packageManager,
+  );
+  const args = [...baseArgs, ...(dev ? ["-D"] : []), ...deps];
+  log.step(`Installing ${label}: ${deps.join(", ")}`);
+  if (options.verbose) {
+    console.log(`Installing with: ${cmd} ${args.join(" ")}`);
+  }
+  const res = spawnSync(cmd, args, {
+    stdio: "inherit",
+    shell: process.platform === "win32",
+    cwd,
+  });
+  if (res.error || (typeof res.status === "number" && res.status !== 0)) {
+    throw res.error || new Error(`Installer exited with status ${res.status}`);
+  }
 }
 
 export const addFiles = async (
@@ -66,6 +128,8 @@ export const addFiles = async (
     const json = fs.readFileSync(filePath, "utf-8");
     result = JSON.parse(json) as Result;
   } else {
+    const fetchSpinner = !options.verbose ? spinner() : null;
+    fetchSpinner?.start(`Fetching ${name} template...`);
     const controller = new AbortController();
     const timeoutMs = 15000;
     const timeout = setTimeout(() => controller.abort(), timeoutMs);
@@ -101,6 +165,10 @@ export const addFiles = async (
           throw new Error("Transport JSON too large");
         result = JSON.parse(text) as Result;
       }
+      fetchSpinner?.stop(`Fetched ${name} template`);
+    } catch (error) {
+      fetchSpinner?.stop(`Failed to fetch ${name} template`);
+      throw error;
     } finally {
       clearTimeout(timeout);
     }
@@ -115,9 +183,12 @@ export const addFiles = async (
   }
 
   const cwd = options.cwd || process.cwd();
-  // Always use src/ structure for frameworks that expect it
-  const frameworksUsingSrc = ["nestjs", "express", "fastify", "hono"];
-  const shouldUseSrc = frameworksUsingSrc.includes(framework);
+  const frameworksAlwaysUsingSrc = ["nestjs", "express", "fastify", "hono"];
+  const hasSrcDir =
+    fs.existsSync(path.join(cwd, "src")) &&
+    !(framework === "nextjs" && fs.existsSync(path.join(cwd, "app")));
+  const shouldUseSrc =
+    frameworksAlwaysUsingSrc.includes(framework) || hasSrcDir;
   const addToPath = shouldUseSrc ? "src" : "";
   if (options.verbose) {
     console.log(`Placing files under: ${addToPath || "."}`);
@@ -155,66 +226,78 @@ export const addFiles = async (
     const relativePath =
       path.relative(cwd, resolved) || path.basename(resolved);
 
+    if (options.dryRun) {
+      console.log(`[dry-run] mkdir ${path.relative(cwd, dirPath) || "."}`);
+      console.log(`[dry-run] write ${relativePath}`);
+      continue;
+    }
+
+    fs.mkdirSync(dirPath, { recursive: true });
+    // Symlink escape hardening (directory and target file, including dangling symlinks)
+    const realCwd = fs.realpathSync.native(cwd);
+    const realDir = fs.realpathSync.native(dirPath);
+    if (!realDir.startsWith(realCwd + path.sep) && realDir !== realCwd) {
+      throw new Error(
+        `Resolved real path escapes project directory: '${realDir}'`,
+      );
+    }
+
+    let targetLstat: fs.Stats | null = null;
     try {
-      const fileName = path.basename(file.target);
+      targetLstat = fs.lstatSync(resolved);
+    } catch {
+      targetLstat = null;
+    }
 
-      if (options.dryRun) {
-        console.log(`[dry-run] mkdir ${path.relative(cwd, dirPath) || "."}`);
-        console.log(`[dry-run] write ${relativePath}`);
-        continue;
-      }
-
-      fs.mkdirSync(dirPath, { recursive: true });
-      // Symlink escape hardening
-      const realCwd = fs.realpathSync.native(cwd);
-      const realDir = fs.realpathSync.native(dirPath);
-      if (!realDir.startsWith(realCwd + path.sep) && realDir !== realCwd) {
-        throw new Error(
-          `Resolved real path escapes project directory: '${realDir}'`,
+    if (targetLstat?.isSymbolicLink()) {
+      const linkTarget = fs.readlinkSync(resolved);
+      const resolvedLink = path.resolve(realDir, linkTarget);
+      let realTarget = resolvedLink;
+      if (fs.existsSync(resolved)) {
+        realTarget = fs.realpathSync.native(resolved);
+      } else if (fs.existsSync(path.dirname(resolvedLink))) {
+        realTarget = path.join(
+          fs.realpathSync.native(path.dirname(resolvedLink)),
+          path.basename(resolvedLink),
         );
       }
-
-      if (fs.existsSync(resolved)) {
-        if (fileName === ".env.example") {
-          const envPath = path.resolve(cwd, ".env");
-          const existingEnv = fs.existsSync(envPath)
-            ? fs.readFileSync(envPath, "utf8")
-            : "";
-          const merged = existingEnv
-            ? existingEnv + "\n" + file.content + "\n"
-            : file.content + "\n";
-          fs.writeFileSync(envPath, merged);
-          fs.writeFileSync(resolved, file.content);
-          if (options.verbose)
-            console.log(`wrote ${path.relative(cwd, envPath) || ".env"}`);
-        } else {
-          const mode =
-            options.onConflict ??
-            (options.nonInteractive
-              ? options.forceOverwrite
-                ? "overwrite"
-                : "error"
-              : "prompt");
-          if (mode === "overwrite") {
-            fs.writeFileSync(resolved, file.content);
-          } else if (mode === "error") {
-            throw new Error(`Conflict: ${relativePath} exists`);
-          } else {
-            const overwrite = await confirm({
-              message: `File ${relativePath} already exists. Do you want to overwrite it?`,
-            });
-            if (isCancel(overwrite)) {
-              throw new Error(
-                "Setup cancelled by user during overwrite prompt",
-              );
-            } else if (overwrite === true) {
-              fs.writeFileSync(resolved, file.content);
-            }
-          }
-        }
-      } else {
-        fs.writeFileSync(resolved, file.content);
+      if (
+        !realTarget.startsWith(realCwd + path.sep) &&
+        realTarget !== realCwd
+      ) {
+        throw new Error(
+          `Refusing to write through symlink escaping project directory: '${relativePath}'`,
+        );
       }
+    }
+
+    if (targetLstat) {
+      const mode =
+        options.onConflict ??
+        (options.forceOverwrite
+          ? "overwrite"
+          : options.nonInteractive
+            ? "error"
+            : "prompt");
+      if (mode === "error") {
+        throw new Error(`Conflict: ${relativePath} exists`);
+      } else if (mode === "prompt") {
+        const overwrite = await confirm({
+          message: `File ${relativePath} already exists. Do you want to overwrite it?`,
+        });
+        if (isCancel(overwrite)) {
+          throw new SetupCancelledError(
+            "Setup cancelled by user during overwrite prompt",
+          );
+        }
+        if (overwrite !== true) {
+          continue;
+        }
+      }
+    }
+
+    try {
+      fs.writeFileSync(resolved, file.content);
       if (options.verbose) {
         console.log(`wrote ${relativePath}`);
       }
@@ -228,29 +311,14 @@ export const addFiles = async (
       `Aborting: failed to add ${failures.length} file(s): ${failures.join(", ")}`,
     );
   }
-  if (result.dependencies && options.installDeps !== false && !options.dryRun) {
-    const s = spinner();
-    s.start("Installing dependencies...");
-    const runner = resolvePackageManagerRunner(options.packageManager);
-    const [cmdRaw, ...baseArgs] = runner.split(" ");
-    const cmd = cmdRaw || "npm";
-    const args = [...baseArgs, ...result.dependencies];
-    if (options.verbose) {
-      console.log(`Installing with: ${cmd} ${args.join(" ")}`);
-    }
-    const res = spawnSync(cmd, args, {
-      stdio: "inherit",
-      shell: process.platform === "win32",
-      cwd,
-    });
-    if (res.error || (typeof res.status === "number" && res.status !== 0)) {
-      s.stop("Failed to install dependencies!");
-      throw (
-        res.error || new Error(`Installer exited with status ${res.status}`)
-      );
-    }
-    s.stop("Dependencies installed successfully!");
-  } else if (options.dryRun && result.dependencies?.length) {
-    console.log(`[dry-run] install ${result.dependencies.join(" ")}`);
+  if (options.installDeps !== false) {
+    const deps = result.dependencies
+      ? validateDependencies(result.dependencies, "dependencies")
+      : [];
+    const devDeps = result.devDependencies
+      ? validateDependencies(result.devDependencies, "devDependencies")
+      : [];
+    installPackages(deps, false, cwd, options);
+    installPackages(devDeps, true, cwd, options);
   }
 };

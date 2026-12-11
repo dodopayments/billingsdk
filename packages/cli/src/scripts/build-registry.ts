@@ -9,7 +9,7 @@ export const buildRegistry = async () => {
       "/packages/templates/registry.json",
     );
     if (!fs.existsSync(registryPath)) {
-      console.error("registry.json not found in root directory");
+      console.error("packages/templates/registry.json not found");
       process.exit(1);
     }
 
@@ -47,10 +47,11 @@ export const buildRegistry = async () => {
 
         const pushFile = (absSourcePath: string, relativeFromBase?: string) => {
           const content = fs.readFileSync(absSourcePath, "utf-8");
-          const targetPath =
+          const rawTargetPath =
             hasWildcard && targetHasWildcard && relativeFromBase
               ? path.join(targetBaseRaw, relativeFromBase)
               : targetBaseRaw;
+          const targetPath = rawTargetPath.split(path.sep).join("/");
           processedComponent.files.push({
             target: targetPath,
             type: file.type ?? "template",
@@ -65,7 +66,9 @@ export const buildRegistry = async () => {
           }
 
           const walk = (dir: string, base: string) => {
-            const entries = fs.readdirSync(dir, { withFileTypes: true });
+            const entries = fs
+              .readdirSync(dir, { withFileTypes: true })
+              .sort((a, b) => a.name.localeCompare(b.name));
             for (const entry of entries) {
               const abs = path.join(dir, entry.name);
               if (entry.isDirectory()) {

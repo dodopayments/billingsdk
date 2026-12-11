@@ -10,8 +10,11 @@ export const buildCommand = new Command()
       console.log("Building component registry...");
       await buildRegistry();
       console.log("Registry built successfully!");
-    } catch {
-      //   console.error("Failed to build registry");
+    } catch (error) {
+      console.error(
+        "Failed to build registry:",
+        error instanceof Error ? error.message : error,
+      );
       process.exit(1);
     }
   });

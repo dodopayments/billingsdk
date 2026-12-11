@@ -10,12 +10,17 @@
   "bin": {
     "billingsdk": "dist/index.js"
   },
+  "files": [
+    "dist",
+    "README.md"
+  ],
   "publishConfig": {
     "access": "public"
   },
   "scripts": {
     "build": "tsup src/index.ts --format esm --dts",
-    "dev": "tsup src/index.ts --format esm --dts --watch"
+    "dev": "tsup src/index.ts --format esm --dts --watch",
+    "test": "node --test test/*.test.mjs"
   },
   "dependencies": {
     "@clack/prompts": "^0.11.0",
@@ -23,12 +28,12 @@
     "find-up": "^8.0.0",
     "ink": "^6.5.1",
     "ink-big-text": "^2.0.0",
-    "react": "^19.2.3",
-    "tsup": "^8.5.1",
-    "typescript": "^5.9.3"
+    "react": "^19.2.3"
   },
   "devDependencies": {
     "@types/node": "^24.3.3",
-    "@types/react": "^19.2.2"
+    "@types/react": "^19.2.2",
+    "tsup": "^8.5.1",
+    "typescript": "^5.9.3"
   }
 }
