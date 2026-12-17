@@ -150,12 +150,22 @@ export const checkout = async ({
   const response = await fetch(`${baseUrl}/checkout`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ price_id, customer_id, success_url, cancel_url }),
+    body: JSON.stringify({
+      productCart: [{ price_id, quantity: 1 }],
+      customer: customer_id ? { customer_id } : undefined,
+      success_url,
+      cancel_url,
+    }),
   });
   if (!response.ok) {
     throw new Error(
       `Failed to checkout: ${response.status} ${response.statusText}`,
     );
   }
-  return response.json();
+  const session = await response.json();
+  const checkoutUrl = session.url ?? session.checkout_url;
+  if (typeof checkoutUrl !== "string" || !checkoutUrl) {
+    throw new Error("Checkout session URL is missing");
+  }
+  return { checkout_url: checkoutUrl };
 };
