@@ -55,7 +55,7 @@
     "framer-motion": "^12.23.26",
     "fumadocs-core": "^16.2.5",
     "fumadocs-mdx": "^14.1.0",
-    "fumadocs-ui": "^16.2.5",
+    "fumadocs-ui": "^17.0.2",
     "hast-util-to-jsx-runtime": "^2.3.6",
     "hono": "^4.11.1",
     "lucide-react": "^0.561.0",
