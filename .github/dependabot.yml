@@ -1,0 +1,43 @@
+version: 2
+updates:
+  # Keep GitHub Actions pinned versions current. Grouped into a single weekly PR
+  # so a fleet-wide action bump is one review, not one per action.
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    groups:
+      github-actions:
+        patterns:
+          - "*"
+    labels:
+      - "dependencies"
+    open-pull-requests-limit: 5
+
+  # Docs site / registry (root package-lock.json).
+  - package-ecosystem: "npm"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    groups:
+      dodo:
+        patterns:
+          - "dodopayments*"
+          - "@dodopayments/*"
+    labels:
+      - "dependencies"
+    open-pull-requests-limit: 5
+
+  # @billingsdk/cli (packages/cli/package-lock.json).
+  - package-ecosystem: "npm"
+    directory: "/packages/cli"
+    schedule:
+      interval: "weekly"
+    groups:
+      dodo:
+        patterns:
+          - "dodopayments*"
+          - "@dodopayments/*"
+    labels:
+      - "dependencies"
+    open-pull-requests-limit: 5
