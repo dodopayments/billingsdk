@@ -13,3 +13,31 @@ updates:
     labels:
       - "dependencies"
     open-pull-requests-limit: 5
+
+  # Docs site / registry (root package-lock.json).
+  - package-ecosystem: "npm"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    groups:
+      dodo:
+        patterns:
+          - "dodopayments*"
+          - "@dodopayments/*"
+    labels:
+      - "dependencies"
+    open-pull-requests-limit: 5
+
+  # @billingsdk/cli (packages/cli/package-lock.json).
+  - package-ecosystem: "npm"
+    directory: "/packages/cli"
+    schedule:
+      interval: "weekly"
+    groups:
+      dodo:
+        patterns:
+          - "dodopayments*"
+          - "@dodopayments/*"
+    labels:
+      - "dependencies"
+    open-pull-requests-limit: 5

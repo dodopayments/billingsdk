@@ -50,7 +50,7 @@
     "clsx": "^2.1.1",
     "country-state-city": "^3.2.1",
     "currency-codes": "^2.2.0",
-    "dodopayments": "^2.8.2",
+    "dodopayments": "^2.67.0",
     "express": "^5.2.1",
     "framer-motion": "^12.23.26",
     "fumadocs-core": "^16.2.5",
