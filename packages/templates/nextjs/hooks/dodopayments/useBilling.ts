@@ -18,7 +18,8 @@ interface UseBillingState {
   error: string | null;
 }
 
-export const useBilling = ({ baseUrl }: { baseUrl?: string }) => {
+export const useBilling = (options: { baseUrl?: string } = {}) => {
+  const baseUrl = (options.baseUrl ?? "").replace(/\/+$/, "");
   const [state, setState] = useState<UseBillingState>({
     loading: false,
     error: null,
@@ -59,7 +60,7 @@ export const useBilling = ({ baseUrl }: { baseUrl?: string }) => {
       () => getProducts({ baseUrl }),
       "fetch products",
     );
-  }, [handleAsyncOperation]);
+  }, [handleAsyncOperation, baseUrl]);
 
   const fetchProduct = useCallback(
     async (product_id: string) => {
@@ -68,7 +69,7 @@ export const useBilling = ({ baseUrl }: { baseUrl?: string }) => {
         "fetch product",
       );
     },
-    [handleAsyncOperation],
+    [handleAsyncOperation, baseUrl],
   );
 
   const fetchCustomer = useCallback(
@@ -78,7 +79,7 @@ export const useBilling = ({ baseUrl }: { baseUrl?: string }) => {
         "fetch customer",
       );
     },
-    [handleAsyncOperation],
+    [handleAsyncOperation, baseUrl],
   );
 
   const fetchCustomerSubscriptions = useCallback(
@@ -88,7 +89,7 @@ export const useBilling = ({ baseUrl }: { baseUrl?: string }) => {
         "fetch customer subscriptions",
       );
     },
-    [handleAsyncOperation],
+    [handleAsyncOperation, baseUrl],
   );
 
   const fetchCustomerPayments = useCallback(
@@ -98,7 +99,7 @@ export const useBilling = ({ baseUrl }: { baseUrl?: string }) => {
         "fetch customer payments",
       );
     },
-    [handleAsyncOperation],
+    [handleAsyncOperation, baseUrl],
   );
 
   const createNewCustomer = useCallback(
@@ -108,7 +109,7 @@ export const useBilling = ({ baseUrl }: { baseUrl?: string }) => {
         "create customer",
       );
     },
-    [handleAsyncOperation],
+    [handleAsyncOperation, baseUrl],
   );
 
   const updateExistingCustomer = useCallback(
@@ -121,7 +122,7 @@ export const useBilling = ({ baseUrl }: { baseUrl?: string }) => {
         "update customer",
       );
     },
-    [handleAsyncOperation],
+    [handleAsyncOperation, baseUrl],
   );
 
   const createCheckout = useCallback(
@@ -149,7 +150,7 @@ export const useBilling = ({ baseUrl }: { baseUrl?: string }) => {
         "create checkout",
       );
     },
-    [handleAsyncOperation],
+    [handleAsyncOperation, baseUrl],
   );
 
   const clearError = useCallback(() => {
