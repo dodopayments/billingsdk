@@ -18,7 +18,7 @@ const customerSchema = z.object({
 const checkoutSessionSchema = z.object({
   productCart: z.array(productCartItemSchema).min(1),
   customer: customerSchema,
-  return_url: z.string().url,
+  return_url: z.string().url(),
   metadata: z.record(z.string(), z.string()).optional(),
 });
 
