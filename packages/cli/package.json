@@ -19,7 +19,7 @@
   },
   "dependencies": {
     "@clack/prompts": "^0.11.0",
-    "commander": "^14.0.2",
+    "commander": "^15.1.0",
     "find-up": "^8.0.0",
     "ink": "^6.5.1",
     "ink-big-text": "^2.0.0",
