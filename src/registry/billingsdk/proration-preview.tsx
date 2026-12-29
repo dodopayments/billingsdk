@@ -157,6 +157,12 @@ export function ProrationPreview({
     effectiveDate.toLowerCase().includes("next");
 
   const prorationDays = isNextCycle ? 0 : clampedUnusedDays;
+  // The prorated charge covers time on the NEW plan, so its window cannot
+  // exceed the new plan's own billing cycle. When switching to a shorter cycle
+  // (e.g. yearly -> monthly) the days remaining in the current cycle can be
+  // larger than the new cycle, which previously produced a single charge of
+  // more than one full new-plan period. Clamp to the new cycle.
+  const chargeDays = Math.min(prorationDays, newCycleDays);
   const canCompute =
     !isNextCycle &&
     !isCustomCurrent &&
@@ -167,7 +173,7 @@ export function ProrationPreview({
     ? (currentPrice! / currentCycleDays) * clampedUnusedDays
     : 0;
   const proratedCharge = canCompute
-    ? (newPrice! / newCycleDays) * prorationDays
+    ? (newPrice! / newCycleDays) * chargeDays
     : 0;
   const netAmount = proratedCharge - creditAmount;
 
@@ -342,7 +348,7 @@ export function ProrationPreview({
 
               <div className="flex items-center justify-between text-xs sm:text-sm">
                 <span className="text-muted-foreground">
-                  Prorated charge ({prorationDays} days)
+                  Prorated charge ({chargeDays} days)
                 </span>
                 <span className="font-medium">
                   {canCompute
