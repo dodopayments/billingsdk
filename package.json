@@ -57,7 +57,7 @@
     "fumadocs-mdx": "^14.1.0",
     "fumadocs-ui": "^16.2.5",
     "hast-util-to-jsx-runtime": "^2.3.6",
-    "hono": "^4.11.1",
+    "hono": "^5.0.6",
     "lucide-react": "^0.561.0",
     "motion": "^12.33.0",
     "next": "^16.0.10",
