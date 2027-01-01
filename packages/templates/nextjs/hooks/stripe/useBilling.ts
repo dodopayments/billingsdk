@@ -17,7 +17,7 @@ interface UseBillingState {
 }
 
 export function useBilling({ baseUrl }: { baseUrl?: string } = {}) {
-  const resolvedBaseUrl = baseUrl ? baseUrl : "/";
+  const resolvedBaseUrl = (baseUrl ?? "").replace(/\/+$/, "");
 
   const [state, setState] = useState<UseBillingState>({
     loading: false,
