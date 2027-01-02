@@ -4,7 +4,7 @@ Thank you for your interest in contributing. This document explains how to set u
 
 ## Prerequisites
 
-- Node.js 18.18+ (Next.js 15 requires Node 18 or newer)
+- Node.js 22 or later (the `dodopayments` SDK supports Node.js 22 LTS or later)
 - A package manager: npm, pnpm, or yarn
 
 ## Getting Started
