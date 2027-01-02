@@ -53,7 +53,7 @@
     "dodopayments": "^2.74.0",
     "express": "^5.2.1",
     "framer-motion": "^12.23.26",
-    "fumadocs-core": "^16.2.5",
+    "fumadocs-core": "^17.0.8",
     "fumadocs-mdx": "^14.1.0",
     "fumadocs-ui": "^16.2.5",
     "hast-util-to-jsx-runtime": "^2.3.6",
