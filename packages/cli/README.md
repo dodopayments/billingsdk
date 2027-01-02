@@ -209,7 +209,7 @@ npx @billingsdk/cli init --help
 
 ## Contributing
 
-The CLI is part of the Billing SDK monorepo. See the main [CONTRIBUTING.md](../CONTRIBUTING.md) for development setup and contribution guidelines.
+The CLI is part of the Billing SDK monorepo. See the main [CONTRIBUTING.md](../../CONTRIBUTING.md) for development setup and contribution guidelines.
 
 ### Adding New Commands
 
@@ -225,4 +225,4 @@ The CLI is part of the Billing SDK monorepo. See the main [CONTRIBUTING.md](../C
 
 ## License
 
-This project is licensed under the GNU General Public License (GPL). See the main [LICENSE](../LICENSE) file for details.
+This project is licensed under the GNU General Public License (GPL). See the main [LICENSE](../../LICENSE) file for details.
