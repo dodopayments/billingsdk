@@ -26,7 +26,7 @@ router.get("/list", async (req, res) => {
 
     const params: any = {};
     if (customer_id && typeof customer_id === "string") {
-      params.customer_id = customer_id;
+      params.customer = customer_id;
     }
     if (limit && typeof limit === "string") {
       params.limit = parseInt(limit);
